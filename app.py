@@ -202,14 +202,35 @@ Always use Indian food names. Be warm and encouraging with emojis.
 Note: Consult a registered dietitian or doctor before major dietary changes.
 """
 
-OPENAI_URL = "https://api.openai.com/v1/chat/completions"
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+
+# Popular OpenRouter models that support vision
+VISION_MODELS = [
+    "google/gemini-2.0-flash-001",
+    "openai/gpt-4o",
+    "openai/gpt-4o-mini",
+    "anthropic/claude-sonnet-4-5",
+    "google/gemini-flash-1.5",
+    "meta-llama/llama-3.2-11b-vision-instruct:free",
+]
+
+TEXT_MODELS = [
+    "google/gemini-2.0-flash-001",
+    "openai/gpt-4o-mini",
+    "anthropic/claude-haiku-4-5",
+    "mistralai/mistral-7b-instruct:free",
+    "meta-llama/llama-3.1-8b-instruct:free",
+    "google/gemma-3-9b-it:free",
+]
 
 
-# ── OpenAI API call ────────────────────────────────────────
-def call_openai(messages, api_key, image_b64=None, image_type="image/jpeg"):
+# ── OpenRouter API call ────────────────────────────────────
+def call_openrouter(messages, api_key, model, image_b64=None, image_type="image/jpeg"):
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
+        "HTTP-Referer": "https://nutrivision-ai.streamlit.app",  # optional but recommended
+        "X-Title": "NutriVision AI",                             # shown in OpenRouter dashboard
     }
 
     api_messages = [{"role": "system", "content": SYSTEM_PROMPT}]
@@ -236,18 +257,18 @@ def call_openai(messages, api_key, image_b64=None, image_type="image/jpeg"):
             api_messages.append({"role": "assistant", "content": msg["content"]})
 
     payload = {
-        "model": "gpt-4o",
+        "model": model,
         "max_tokens": 2048,
         "messages": api_messages,
     }
 
     try:
-        resp = requests.post(OPENAI_URL, headers=headers, json=payload, timeout=60)
+        resp = requests.post(OPENROUTER_URL, headers=headers, json=payload, timeout=60)
         resp.raise_for_status()
         return resp.json()["choices"][0]["message"]["content"]
     except requests.exceptions.HTTPError as e:
         err = e.response.json() if e.response else {}
-        return f"❌ OpenAI error: {err.get('error', {}).get('message', str(e))}"
+        return f"❌ OpenRouter error: {err.get('error', {}).get('message', str(e))}"
     except Exception as e:
         return f"❌ Error: {str(e)}"
 
@@ -269,17 +290,34 @@ with st.sidebar:
     st.markdown("---")
 
     # API Key input
-    st.markdown("**🔑 OpenAI API Key**")
+    st.markdown("**🔑 OpenRouter API Key**")
     api_key = st.text_input(
         "Enter your key",
         type="password",
-        placeholder="sk-...",
-        help="Get your key at platform.openai.com/api-keys",
+        placeholder="sk-or-v1-...",
+        help="Get your free key at openrouter.ai/keys",
         label_visibility="collapsed"
     )
     if not api_key:
-        st.warning("Enter your OpenAI API key to start.")
-        st.markdown("[Get a free key →](https://platform.openai.com/api-keys)")
+        st.warning("Enter your OpenRouter API key to start.")
+        st.markdown("[Get a free key →](https://openrouter.ai/keys)")
+
+    st.markdown("---")
+
+    # Model selector
+    st.markdown("**🤖 Choose Model**")
+    selected_model = st.selectbox(
+        "Model",
+        options=VISION_MODELS,
+        index=0,
+        help="All listed models support vision. Models marked :free have no cost.",
+        label_visibility="collapsed"
+    )
+    st.session_state["selected_model"] = selected_model
+    if ":free" in selected_model:
+        st.success("✅ Free model — no cost!")
+    else:
+        st.caption("💰 Paid model — check [pricing](https://openrouter.ai/models)")
 
     st.markdown("---")
 
@@ -350,7 +388,7 @@ st.markdown("""
   <div style="font-size:40px">🌾</div>
   <div>
     <h1>NutriVision AI</h1>
-    <p>🇮🇳 INDIAN DIET INTELLIGENCE SYSTEM · Powered by GPT-4o</p>
+    <p>🇮🇳 INDIAN DIET INTELLIGENCE SYSTEM · Powered by OpenRouter</p>
   </div>
 </div>
 """, unsafe_allow_html=True)
@@ -397,7 +435,7 @@ with tab1:
             st.markdown("""
 🙏 **Namaste! Welcome to NutriVision AI!**
 
-I'm your personal Indian diet advisor powered by GPT-4o!
+I'm your personal Indian diet advisor powered by OpenRouter!
 
 Here's what I'll do:
 - 📸 Analyze your selfie — face shape, skin, BMI estimation
@@ -436,7 +474,7 @@ Here's what I'll do:
         # Append to history
         st.session_state.messages.append({"role": "user", "content": final_input})
 
-        # Call OpenAI
+        # Call OpenRouter
         img_b64 = st.session_state.pending_image_b64
         img_type = st.session_state.pending_image_type or "image/jpeg"
         st.session_state.pending_image_b64 = None
@@ -444,9 +482,10 @@ Here's what I'll do:
 
         with st.chat_message("assistant", avatar="🌾"):
             with st.spinner("🌾 Analyzing with Indian nutrition data..."):
-                reply = call_openai(
+                reply = call_openrouter(
                     st.session_state.messages,
                     api_key,
+                    model=st.session_state.get("selected_model", VISION_MODELS[0]),
                     image_b64=img_b64,
                     image_type=img_type
                 )
@@ -456,4 +495,4 @@ Here's what I'll do:
         st.rerun()
 
     elif final_input and not api_key:
-        st.error("⚠️ Please enter your OpenAI API key in the sidebar first!")
+        st.error("⚠️ Please enter your OpenRouter API key in the sidebar first!")
